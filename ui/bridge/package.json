@@ -1,0 +1,14 @@
+{
+  "name": "@rpi4-wsa-ui/bridge",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  }
+}

@@ -1,0 +1,406 @@
+/**
+ * @file channel_analyzer.c
+ * @brief Channel scoring. Higher is better, see score_channels().
+ *
+ * Only 20 MHz channels are scored. Wider ones would need the combined
+ * interference of their bonded channels.
+ */
+
+#include "channel_analyzer.h"
+#include "events.h"
+#include "logger.h"
+#include "scan_parse.h"
+
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <pthread.h>
+
+/* Starting values, not tuned against measurements. */
+#define W_AP_COUNT         50.0f    /* fewer APs on the channel */
+#define W_SIGNAL_STRENGTH  30.0f    /* weaker APs on the channel */
+#define W_OVERLAP_PENALTY  10.0f    /* 2.4 GHz: per AP on an overlapping channel */
+#define W_NON_OVERLAP_BONUS 15.0f   /* 2.4 GHz: channels 1, 6 and 11 */
+#define W_NON_DFS_BONUS 5.0f        /* 5 GHz: radar can't force the AP off it */
+
+/* =========================================================================
+ * Known Channel Tables
+ * ========================================================================= */
+
+static const channel_info_t channels_2_4ghz[] = {
+    {  1, 2412, BAND_2_4_GHZ },
+    {  2, 2417, BAND_2_4_GHZ },
+    {  3, 2422, BAND_2_4_GHZ },
+    {  4, 2427, BAND_2_4_GHZ },
+    {  5, 2432, BAND_2_4_GHZ },
+    {  6, 2437, BAND_2_4_GHZ },
+    {  7, 2442, BAND_2_4_GHZ },
+    {  8, 2447, BAND_2_4_GHZ },
+    {  9, 2452, BAND_2_4_GHZ },
+    { 10, 2457, BAND_2_4_GHZ },
+    { 11, 2462, BAND_2_4_GHZ },
+    { 12, 2467, BAND_2_4_GHZ },
+    { 13, 2472, BAND_2_4_GHZ },
+    { 14, 2484, BAND_2_4_GHZ },
+};
+
+static const channel_info_t channels_5ghz[] = {
+    {  36, 5180, BAND_5_GHZ },  /* UNII-1 */
+    {  40, 5200, BAND_5_GHZ },
+    {  44, 5220, BAND_5_GHZ },
+    {  48, 5240, BAND_5_GHZ },
+    {  52, 5260, BAND_5_GHZ },  /* UNII-2 (DFS) */
+    {  56, 5280, BAND_5_GHZ },
+    {  60, 5300, BAND_5_GHZ },
+    {  64, 5320, BAND_5_GHZ },
+    { 100, 5500, BAND_5_GHZ },  /* UNII-2e (DFS) */
+    { 104, 5520, BAND_5_GHZ },
+    { 108, 5540, BAND_5_GHZ },
+    { 112, 5560, BAND_5_GHZ },
+    { 116, 5580, BAND_5_GHZ },
+    { 120, 5600, BAND_5_GHZ },
+    { 124, 5620, BAND_5_GHZ },
+    { 128, 5640, BAND_5_GHZ },
+    { 132, 5660, BAND_5_GHZ },
+    { 136, 5680, BAND_5_GHZ },
+    { 140, 5700, BAND_5_GHZ },
+    { 144, 5720, BAND_5_GHZ },
+    { 149, 5745, BAND_5_GHZ },  /* UNII-3 */
+    { 153, 5765, BAND_5_GHZ },
+    { 157, 5785, BAND_5_GHZ },
+    { 161, 5805, BAND_5_GHZ },
+    { 165, 5825, BAND_5_GHZ },
+};
+
+#define NUM_CHANNELS_2_4GHZ  (sizeof(channels_2_4ghz) / sizeof(channels_2_4ghz[0]))
+#define NUM_CHANNELS_5GHZ    (sizeof(channels_5ghz)   / sizeof(channels_5ghz[0]))
+
+struct channel_analyzer {
+    const regdomain_t *regdomain;
+
+    scan_buffer_t   *shared_buffer;   /**< Guarded by buffer_mutex */
+    pthread_mutex_t *buffer_mutex;
+    pthread_cond_t  *buffer_cond;
+
+    analysis_result_t latest_result;  /**< Guarded by result_mutex, as is has_result */
+    pthread_mutex_t   result_mutex;
+    int               has_result;
+
+    volatile int      running;
+};
+
+/** With no APs on the channel, avg_signal_dbm is 0 and max_signal_dbm -128. */
+static void fill_channel_metric(channel_metric_t *metric,
+                                const channel_info_t *info,
+                                const scan_buffer_t *scan_data)
+{
+    int32_t signal_sum = 0;
+
+    metric->channel_number = info->channel_number;
+    metric->freq_mhz       = info->center_freq_mhz;
+    metric->band           = info->band;
+    metric->ap_count       = 0;
+    metric->avg_signal_dbm = 0;
+    metric->max_signal_dbm = -128;
+    metric->score          = 0.0f;
+
+    for (size_t ap = 0; ap < scan_data->count; ap++) {
+        if (scan_data->entries[ap].freq_mhz == info->center_freq_mhz &&
+            !scan_is_same_router(&scan_data->entries[ap], &scan_data->link)) {
+            metric->ap_count++;
+            signal_sum += scan_data->entries[ap].signal_dbm;
+
+            if (scan_data->entries[ap].signal_dbm > metric->max_signal_dbm) {
+                metric->max_signal_dbm = scan_data->entries[ap].signal_dbm;
+            }
+        }
+    }
+
+    if (metric->ap_count > 0) {
+        metric->avg_signal_dbm = (int8_t)(signal_sum / (int32_t)metric->ap_count);
+    }
+}
+
+/**
+ * @brief Aggregate scan results into per-channel metrics.
+ *
+ * Only channels the regulatory domain permits are included, so only they can
+ * be recommended. APs on other channels still count toward the 2.4 GHz overlap
+ * penalty, which reads the raw scan.
+ */
+static void compute_channel_metrics(const regdomain_t *regdomain,
+                                    const scan_buffer_t *scan_data,
+                                    channel_metric_t *metrics,
+                                    size_t *channel_count)
+{
+    size_t idx = 0;
+
+    for (size_t ch = 0; ch < NUM_CHANNELS_2_4GHZ; ch++) {
+        if (regdomain_channel_allowed(regdomain, BAND_2_4_GHZ,
+                                      channels_2_4ghz[ch].channel_number)) {
+            fill_channel_metric(&metrics[idx++], &channels_2_4ghz[ch], scan_data);
+        }
+    }
+
+    for (size_t ch = 0; ch < NUM_CHANNELS_5GHZ; ch++) {
+        if (regdomain_channel_allowed(regdomain, BAND_5_GHZ,
+                                      channels_5ghz[ch].channel_number)) {
+            fill_channel_metric(&metrics[idx++], &channels_5ghz[ch], scan_data);
+        }
+    }
+
+    *channel_count = idx;
+}
+
+static int is_non_overlapping_24ghz(uint8_t channel)
+{
+    return (channel == 1 || channel == 6 || channel == 11);
+}
+
+static int is_non_dfs_5ghz(uint8_t channel)
+{
+    return (channel < 52 || channel > 144);
+}
+
+/**
+ * @brief Overlap penalty for a 2.4 GHz channel, before W_OVERLAP_PENALTY.
+ *
+ * Channels are 5 MHz apart but about 22 MHz wide, so channel N overlaps N-4 to
+ * N+4. APs on channel N itself count in ap_count instead.
+ */
+static float compute_overlap_penalty(uint8_t target_channel,
+                                     const scan_buffer_t *scan_data)
+{
+    (void)target_channel;
+    (void)scan_data;
+
+    float penalty = 0.0f;
+
+    for (size_t i = 0; i < scan_data->count; i++) {
+        if (scan_data->entries[i].band != BAND_2_4_GHZ) continue;
+        /* Channel 0 = a frequency the parser doesn't know (e.g. 4.9 GHz,
+           which it bands as 2.4). It has no position to overlap from. */
+        if (scan_data->entries[i].channel == 0) continue;
+
+        int ch_diff = abs((int)target_channel - (int)scan_data->entries[i].channel);
+
+        if (ch_diff > 0 && ch_diff <= 4 &&
+            !scan_is_same_router(&scan_data->entries[i], &scan_data->link)) {
+            float proximity = (5.0f - (float)ch_diff) / 5.0f;
+            penalty += proximity;
+        }
+    }
+
+    return penalty;
+}
+
+static void score_channels(channel_metric_t *metrics, size_t channel_count,
+                           const scan_buffer_t *scan_data)
+{
+    for (size_t i = 0; i < channel_count; i++) {
+        float score = 0.0f;
+
+        score += W_AP_COUNT * (1.0f / (1.0f + (float)metrics[i].ap_count));
+        score += W_SIGNAL_STRENGTH * (1.0f / (1.0f + (float)abs(metrics[i].avg_signal_dbm)));
+
+        if (metrics[i].band == BAND_2_4_GHZ) {
+            float penalty = compute_overlap_penalty(metrics[i].channel_number, scan_data);
+            score -= W_OVERLAP_PENALTY * penalty;
+
+            if (is_non_overlapping_24ghz(metrics[i].channel_number)) {
+                score += W_NON_OVERLAP_BONUS;
+            }
+        } else if (metrics[i].band == BAND_5_GHZ) {
+            if (is_non_dfs_5ghz(metrics[i].channel_number)) {
+                score += W_NON_DFS_BONUS;
+            }
+        }
+
+        metrics[i].score = score;
+    }
+}
+
+static void find_best_channels(analysis_result_t *result)
+{
+    result->best_score_2_4ghz = -1e9f;
+    result->best_score_5ghz   = -1e9f;
+    result->best_channel_2_4ghz = 0;
+    result->best_channel_5ghz   = 0;
+
+    for (size_t i = 0; i < result->channel_count; i++) {
+        channel_metric_t *m = &result->channels[i];
+
+        if (m->band == BAND_2_4_GHZ && m->score > result->best_score_2_4ghz) {
+            result->best_score_2_4ghz   = m->score;
+            result->best_channel_2_4ghz = m->channel_number;
+        }
+
+        if (m->band == BAND_5_GHZ && m->score > result->best_score_5ghz) {
+            result->best_score_5ghz   = m->score;
+            result->best_channel_5ghz = m->channel_number;
+        }
+    }
+}
+
+/* =========================================================================
+ * Public API Implementation
+ * ========================================================================= */
+
+void channel_analyzer_analyze(const regdomain_t *regdomain,
+                              const scan_buffer_t *scan,
+                              analysis_result_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    compute_channel_metrics(regdomain, scan, out->channels, &out->channel_count);
+    score_channels(out->channels, out->channel_count, scan);
+    find_best_channels(out);
+}
+
+channel_analyzer_t *channel_analyzer_init(const regdomain_t *regdomain,
+                                          scan_buffer_t *shared_buffer,
+                                          pthread_mutex_t *buffer_mutex,
+                                          pthread_cond_t *buffer_cond)
+{
+    channel_analyzer_t *analyzer;
+    pthread_mutexattr_t attr;
+    int rc;
+
+    LOG_INF("Initializing channel analyzer (country=%s)",
+            regdomain_code(regdomain));
+
+    analyzer = (channel_analyzer_t *)calloc(1, sizeof(channel_analyzer_t));
+    if (!analyzer) {
+        LOG_ERR("Failed to allocate analyzer context");
+        return NULL;
+    }
+
+    analyzer->regdomain     = regdomain;
+    analyzer->shared_buffer = shared_buffer;
+    analyzer->buffer_mutex  = buffer_mutex;
+    analyzer->buffer_cond   = buffer_cond;
+    analyzer->running       = 1;
+    analyzer->has_result    = 0;
+
+    rc = pthread_mutexattr_init(&attr);
+    if (rc != 0) {
+        LOG_ERR("mutexattr_init failed for result_mutex");
+        free(analyzer);
+        return NULL;
+    }
+    pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT);
+    rc = pthread_mutex_init(&analyzer->result_mutex, &attr);
+    pthread_mutexattr_destroy(&attr);
+
+    if (rc != 0) {
+        LOG_ERR("mutex_init failed for result_mutex");
+        free(analyzer);
+        return NULL;
+    }
+
+    LOG_INF("Channel analyzer initialized");
+    return analyzer;
+}
+
+static void unlock_mutex(void *mutex)
+{
+    pthread_mutex_unlock((pthread_mutex_t *)mutex);
+}
+
+void *channel_analyzer_run(void *arg)
+{
+    channel_analyzer_t *analyzer = (channel_analyzer_t *)arg;
+    uint64_t last_seen_ts = 0;
+    uint64_t reported_overruns = 0;
+
+    LOG_INF("Analyzer thread started");
+
+    while (analyzer->running) {
+
+        /* The scanner stamps every publish, never with 0, so an unchanged
+           timestamp means nothing new. A scan that finds no APs is still new. */
+        scan_buffer_t local_copy;
+
+        pthread_mutex_lock(analyzer->buffer_mutex);
+        /* Cancelled in pthread_cond_wait, the thread holds the mutex again,
+           and main destroys it after the join. */
+        pthread_cleanup_push(unlock_mutex, analyzer->buffer_mutex);
+
+        while (analyzer->shared_buffer->timestamp_ns == last_seen_ts &&
+               analyzer->running) {
+            pthread_cond_wait(analyzer->buffer_cond, analyzer->buffer_mutex);
+        }
+
+        memcpy(&local_copy, analyzer->shared_buffer, sizeof(scan_buffer_t));
+        last_seen_ts = local_copy.timestamp_ns;
+        pthread_cleanup_pop(1);
+
+        /* Since the last overrun event, so skips before a publish this loop
+           never saw are reported too. */
+        uint32_t skipped = (uint32_t)(local_copy.overruns - reported_overruns);
+        reported_overruns = local_copy.overruns;
+
+        if (local_copy.failure) {
+            events_scan_failed(&local_copy, skipped);    /* no results: keep the last analysis */
+            continue;
+        }
+
+        analysis_result_t result;
+        channel_analyzer_analyze(analyzer->regdomain, &local_copy, &result);
+
+        pthread_mutex_lock(&analyzer->result_mutex);
+        memcpy(&analyzer->latest_result, &result, sizeof(result));
+        analyzer->has_result = 1;
+        pthread_mutex_unlock(&analyzer->result_mutex);
+
+        LOG_INF("Analysis complete: Best 2.4GHz=ch%u (score=%.1f), "
+                "Best 5GHz=ch%u (score=%.1f)",
+                result.best_channel_2_4ghz, result.best_score_2_4ghz,
+                result.best_channel_5ghz, result.best_score_5ghz);
+
+        events_cycle(&local_copy, skipped, &result);
+
+        for (size_t i = 0; i < result.channel_count; i++) {
+            LOG_DBG("  Ch %3u (%u MHz) [%s]: APs=%u, avg=%ddBm, score=%.1f",
+                    result.channels[i].channel_number,
+                    result.channels[i].freq_mhz,
+                    result.channels[i].band == BAND_2_4_GHZ ? "2.4G" : "5G",
+                    result.channels[i].ap_count,
+                    result.channels[i].avg_signal_dbm,
+                    result.channels[i].score);
+        }
+    }
+
+    LOG_INF("Analyzer thread exiting");
+    return NULL;
+}
+
+int channel_analyzer_get_results(channel_analyzer_t *analyzer,
+                                 analysis_result_t *out)
+{
+    if (!analyzer || !out) {
+        return -1;
+    }
+
+    pthread_mutex_lock(&analyzer->result_mutex);
+    if (!analyzer->has_result) {
+        pthread_mutex_unlock(&analyzer->result_mutex);
+        return -1;
+    }
+    memcpy(out, &analyzer->latest_result, sizeof(analysis_result_t));
+    pthread_mutex_unlock(&analyzer->result_mutex);
+
+    return 0;
+}
+
+void channel_analyzer_shutdown(channel_analyzer_t *analyzer)
+{
+    if (!analyzer) {
+        return;
+    }
+
+    LOG_INF("Shutting down channel analyzer");
+    analyzer->running = 0;
+    pthread_mutex_destroy(&analyzer->result_mutex);
+    free(analyzer);
+    LOG_INF("Channel analyzer shut down");
+}

@@ -1,0 +1,23 @@
+{
+  "name": "rpi4-wsa-ui",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "bridge",
+    "web"
+  ],
+  "scripts": {
+    "start": "node scripts/start.ts",
+    "build": "npm run build -w web",
+    "test": "vitest run",
+    "typecheck": "npm run typecheck --workspaces && tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

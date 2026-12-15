@@ -1,0 +1,213 @@
+/* Developer Portfolio Design System — generated from tokens.json */
+:root, [data-theme="dark"] {
+  --bg: #0a0a0a; /* Page background. Also the fill of flow-diagram nodes and of the empty timeline marker. */
+  --surface: #111111; /* Raised panels on bg: header pill (at 80% with backdrop blur), cards, tables, the console title bar and chip row, secondary buttons. */
+  --console: #0d0d0d; /* Console body and code blocks in prose. Slightly darker than surface in dark; the same white in light. */
+  --line: #1f1f1f; /* Default 1px hairline: card and panel borders, section dividers, table rows, tags, icon buttons. Decorative only; it does not reach 3:1 on bg. */
+  --line-strong: #2e2e2e; /* Stronger hairline: console frame, secondary button and outline pill borders, flow nodes and arrows, the timeline rail, hover state of line borders, link underlines. */
+  --grid: rgb(255 255 255 / 0.035); /* Graph-paper lines behind the hero (32px pitch) and in project-card diagram panels (16px pitch). */
+  --fg: #ededed; /* Primary text on bg, surface and console. Also a fill: the logo tile, the solid 'Case study' pill and the current-role timeline marker, each with bg as the text colour. */
+  --muted: #a1a1a1; /* Secondary text on bg, surface and console: paragraphs, nav links, tags, console output. Passes 4.5:1 in both themes. */
+  --subtle: #7d7d7d; /* Tertiary mono text on bg and surface: kickers, dates, labels, footer. 4.8:1 on bg in dark; in light it is 3.1:1 on bg (below 4.5:1), kept as the source has it, so use it only for short labels, never for sentences. */
+  --accent: #0070f3; /* The one accent fill: primary buttons ('View the work', 'Say hello'). Never used as a text colour; text uses accent-text. */
+  --on-accent: #ffffff; /* Text on accent fills (4.5:1). A literal white in the source (text-white). */
+  --accent-text: #52a8ff; /* Accent as text and fine marks on bg, surface and console: links, the active nav label, '// impact' lines, the highlighted flow node, packet dots, the focus ring, the dot in the 'ma.' mark. */
+  --accent-tint: rgb(82 168 255 / 0.12); /* Background of the active nav pill and of text selection, under accent-text or fg. */
+  --ok: #62c073; /* Live state: the pulsing dot beside 'now', the console prompt's user@host and '$'. Always paired with a word. */
+  --warn: #f5a524; /* Console warnings only (for example the sudo reply). */
+  --err: #ff6166; /* Console errors only (unknown command). Always text that says what went wrong. */
+  --window-close: #ff5f57; /* First of the three decorative window dots in the console title bar. Not a status colour. */
+  --window-minimize: #febc2e; /* Second decorative window dot in the console title bar. */
+  --window-zoom: #28c840; /* Third decorative window dot in the console title bar. */
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 20px 40px -20px rgb(0 0 0 / 0.8); /* The console only. Nothing else on the site casts a shadow; cards are set apart by hairlines. */
+}
+[data-theme="light"] {
+  --bg: #fafafa;
+  --surface: #ffffff;
+  --console: #ffffff;
+  --line: #ebebeb;
+  --line-strong: #c9c9c9;
+  --grid: rgb(0 0 0 / 0.045);
+  --fg: #171717;
+  --muted: #666666;
+  --subtle: #8f8f8f;
+  --accent: #0072f5;
+  --on-accent: #ffffff;
+  --accent-text: #0068d6;
+  --accent-tint: rgb(0 114 245 / 0.09);
+  --ok: #1a7f37;
+  --warn: #a35200;
+  --err: #d1242f;
+  --window-close: #ff5f57;
+  --window-minimize: #febc2e;
+  --window-zoom: #28c840;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px -16px rgb(0 0 0 / 0.12);
+}
+:root {
+  --space-1: 4px; /* Gap inside a stacked flow node group. */
+  --space-1\.5: 6px; /* Gap between tags and between console chips. */
+  --space-2: 8px; /* Gap between pills, between icon buttons, kicker to title. */
+  --space-2\.5: 10px; /* Gap between the two hero buttons; logo tile to name. */
+  --space-3: 12px; /* Header inset from the viewport top; nav link horizontal padding. */
+  --space-4: 16px; /* Table cell and code block padding; gap between project cards. */
+  --space-5: 20px; /* Card body padding; kicker to hero title. */
+  --space-6: 24px; /* Page gutter on every breakpoint. */
+  --space-7: 28px; /* Hero paragraph to buttons, buttons to social links. */
+  --space-8: 32px; /* Section head to content; timeline text indent; hero grid pitch. */
+  --space-12: 48px; /* Gap between the hero copy and the console. */
+  --space-16: 64px; /* Vertical padding of every section. */
+  --radius-xs: 4px; /* Focus ring corners and inline code. */
+  --radius-tag: 5px; /* Technology tags. */
+  --radius-sm: 6px; /* Flow-diagram nodes and console command chips. */
+  --radius-md: 8px; /* The 30px logo tile in the header. */
+  --radius-lg: 10px; /* Timeline detail panels and code blocks. */
+  --radius-xl: 12px; /* The 'ls -l' projects table. */
+  --radius-card: 14px; /* Project cards, the console, the 'What I'm on' grid. */
+  --radius-2xl: 16px; /* The mobile menu panel. */
+  --radius-full: 999px; /* Header bar, nav links, buttons, pills, icon buttons, dots. */
+  --container: 1168px; /* Max width of the header and every section. */
+  --measure-prose: 660px; /* Max width of case-study and post text. */
+  --measure-lead: 520px; /* Max width of the hero and contact paragraphs. */
+  --header-height: 52px; /* Height of the floating header pill. */
+  --control: 40px; /* Height of primary and secondary buttons. */
+  --control-sm: 36px; /* Diameter of icon buttons and the theme toggle. */
+  --logo-tile: 30px; /* Side of the initials tile in the header. */
+  --font-sans: Geist, ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --text-hero-title: 600 48px/1.08 var(--font-sans); /* The one h1 on the home page. Fluid in the source: clamp(34px, 4.4vw, 48px), balanced wrapping. */
+  --text-section-title: 600 28px/1.5 var(--font-sans); /* Section h2, under a kicker. Sentence case, no closing period. */
+  --text-card-title: 600 18px/28px var(--font-sans); /* Project card h3 and prose h3. */
+  --text-lead: 400 17px/1.625 var(--font-sans); /* Hero paragraph, in muted, max 520px wide. */
+  --text-prose-body: 400 16.5px/1.7 var(--font-sans); /* Case-study and post body, in muted, max 660px wide. */
+  --text-body: 400 16px/1.5 var(--font-sans); /* Default text: timeline rows, contact line. */
+  --text-body-sm: 400 15px/1.5 var(--font-sans); /* Card descriptions, timeline detail bullets, the name beside the logo (at 600). */
+  --text-ui: 500 14px/20px var(--font-sans); /* Buttons (500) and nav links (400). */
+  --text-caption: 400 13px/1.5 var(--font-sans); /* Detail line in the 'What I'm on' grid, in muted. */
+  --text-typewriter: 400 15px/24px var(--font-mono); /* The rotating hero line under the h1, in muted. */
+  --text-console-text: 400 13px/1.65 var(--font-mono); /* Console body (12px below the sm breakpoint), the 'ls -l' projects table, social text links. */
+  --text-code: 400 13px/1.6 var(--font-mono); /* Code blocks in prose. */
+  --text-impact: 400 12.5px/1.5 var(--font-mono); /* The '// impact' line on a project card, in accent-text. Also the large flow-diagram size. */
+  --text-kicker: 500 12px/1.4 var(--font-mono); /* Uppercase label above every section title and h2 in prose, in subtle with the '//' in muted. */
+  --text-meta: 400 12px/16px var(--font-mono); /* Dates, location, footer, pills, console chips, '+ details' toggles. */
+  --text-label: 400 11px/1.5 var(--font-mono); /* Uppercase micro labels: card category and year (0.06em), grid cell labels (0.08em), console clock. */
+  --text-tag-text: 400 11px/1 var(--font-mono); /* Technology tags and flow-diagram nodes (the diagram uses 1.25 line height). */
+}
+.hero-title {
+  font-family: var(--font-sans);
+  font-size: 48px;
+  line-height: 1.08;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+.section-title {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 1.5;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.card-title {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.lead {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.625;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.prose-body {
+  font-family: var(--font-sans);
+  font-size: 16.5px;
+  line-height: 1.7;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.body-sm {
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.ui {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.caption {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.typewriter {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  line-height: 24px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.console-text {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.impact {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+.meta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+}
+.tag-text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: 0;
+}

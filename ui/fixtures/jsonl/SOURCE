@@ -1,0 +1,3 @@
+RPI4-Wi-Fi-Spectrum-Analyzer v2.0.0 tests/fixtures/jsonl
+jsonl.schema.json: RPI4-Wi-Fi-Spectrum-Analyzer dbe1c70 docs/jsonl.schema.json
+pi-capture-v2.0.0.jsonl: recorded from v2.0.0 on the Pi, 6 cycles, anonymized with scripts/anonymize.py jsonl at v2.0.0

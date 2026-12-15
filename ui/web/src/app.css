@@ -1,0 +1,86 @@
+#root {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--container);
+  margin: 0 auto;
+  padding: 0 var(--space-6);
+}
+
+.status { margin-top: var(--space-3); }
+.status .nav-bar {
+  gap: var(--space-2);
+  height: auto;
+  min-height: var(--header-height);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+}
+.status .pill { flex: none; }
+.status-items {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.status-conn { color: var(--fg); }
+button.pill { background: none; cursor: pointer; }
+button.pill:disabled { color: var(--subtle); cursor: default; }
+button.pill-solid { background: var(--fg); } /* over button.pill's none */
+button.pill-solid:disabled { color: var(--bg); opacity: 0.5; }
+.status .bad { color: var(--err); }
+.status-break { display: none; }
+
+.section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.btn { cursor: pointer; }
+.btn:disabled { opacity: 0.5; cursor: default; filter: none; }
+
+.console-clock > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.console-clock .ok { color: var(--ok); }
+
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-height: 0;
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-6);
+}
+
+.page .console {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.events {
+  position: relative; /* EventView measures the lines from here */
+  flex: 1;
+  overflow-y: auto;
+  overflow-anchor: none; /* EventView holds the place itself, as Safari doesn't */
+  color: var(--muted);
+}
+/* Inside the edge, or the console's overflow would clip it. */
+.events:focus-visible {
+  outline-offset: -2px;
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+
+@media (max-width: 639px) {
+  .status .nav-bar { flex-wrap: wrap; border-radius: var(--radius-card); } /* a pill shape stretches over the rows */
+  .status-break { display: block; flex-basis: 100%; height: 0; } /* the names toggle goes below */
+  .events { font-size: 12px; }
+}
